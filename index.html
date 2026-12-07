@@ -238,23 +238,47 @@
     -webkit-backdrop-filter:none;
     backdrop-filter:none;
   }
-  .tv-mode .wrap{max-width:none;padding:12px}
-  .tv-mode .topbar{position:static;padding:10px 14px;margin-bottom:12px}
+  .tv-mode .wrap{max-width:none;height:100vh;padding:10px;overflow:hidden}
+  .tv-mode .topbar{position:static;padding:8px 14px;margin-bottom:10px}
+  .tv-mode .logo .brand-text{font-size:26px}
+  .tv-mode .logo small{display:none}
+  .tv-mode .brand-mark{width:42px;height:42px;border-radius:13px}
   .tv-mode .header-ig,
   .tv-mode .site-footer,
   .tv-mode #castBtn,
   .tv-mode #pipBtn,
+  .tv-mode #demoBtn,
+  .tv-mode #allBtn,
+  .tv-mode .epg-heading,
+  .tv-mode .epg-field,
+  .tv-mode .popup,
   .tv-mode .note,
   .tv-mode .recent{display:none !important}
-  .tv-mode .layout{grid-template-columns:minmax(0,1fr) 340px;gap:14px}
-  .tv-mode .sidebar{
-    position:sticky;
-    top:12px;
-    max-height:calc(100vh - 24px);
-    padding:14px;
+  .tv-mode .layout{
+    grid-template-columns:minmax(0,1fr) 350px;
+    gap:12px;
+    height:calc(100vh - 82px);
+    align-items:stretch;
   }
-  .tv-mode .nowbar{padding:10px 12px}
-  .tv-mode #fullscreenBtn{min-width:150px;font-weight:800}
+  .tv-mode .stage{min-height:0;gap:0}
+  .tv-mode .player{flex:1;min-height:0;display:flex;border-radius:18px 18px 0 0}
+  .tv-mode .screen{flex:1;min-height:0;aspect-ratio:auto}
+  .tv-mode .sidebar{
+    position:static;
+    height:100%;
+    max-height:none;
+    padding:12px;
+  }
+  .tv-mode #search{order:1}
+  .tv-mode .count{order:2}
+  .tv-mode .list{order:3}
+  .tv-mode .playlist-heading{order:4;margin-top:12px}
+  .tv-mode .playlist-field{order:5}
+  .tv-mode .rowbtns{order:6;margin-bottom:0}
+  .tv-mode .nowbar{flex:none;padding:10px 12px}
+  .tv-mode .nowbar .title{font-size:18px}
+  .tv-mode .nowbar select{min-height:48px;font-size:15px}
+  .tv-mode #fullscreenBtn{min-width:160px;font-weight:800}
 
   /* In-page fullscreen fallback for Android TV WebView */
   .css-fullscreen body{overflow:hidden !important}
@@ -288,18 +312,21 @@
   .tv-mode .field input[type=url],
   .tv-mode .field input[type=text],
   .tv-mode input[type=search]{min-height:48px;font-size:15px}
-  .tv-mode .ch{min-height:58px;padding:9px 10px}
-  .tv-mode .ch .name{font-size:15px}
+  .tv-mode .ch{min-height:64px;padding:10px;margin-bottom:8px}
+  .tv-mode .ch img,
+  .tv-mode .ch .ph{width:48px;height:48px}
+  .tv-mode .ch .name{font-size:16px}
+  .tv-mode .grp{font-size:13px;margin:8px 0 10px}
   .tv-mode button:focus-visible,
   .tv-mode .btn:focus-visible,
   .tv-mode .ch:focus-visible{transform:scale(1.02)}
   @media (max-width:820px){
-    .tv-mode .layout{grid-template-columns:minmax(0,1fr) 300px;gap:10px}
+    .tv-mode .layout{grid-template-columns:minmax(0,1fr) 300px;gap:10px;height:calc(100vh - 76px)}
     .tv-mode .wrap{padding:8px}
-    .tv-mode .sidebar{padding:10px;top:8px;max-height:calc(100vh - 16px)}
+    .tv-mode .sidebar{padding:10px}
     .tv-mode .logo small{display:none}
     .tv-mode .logo .brand-text{font-size:23px}
-    .tv-mode .brand-mark{width:42px;height:42px}
+    .tv-mode .brand-mark{width:38px;height:38px}
   }
 </style>
 </head>
@@ -344,8 +371,8 @@ if (/RaptorIPTVTV|Android TV|GoogleTV|SmartTV|SMART-TV|MiTV|CrKey/i.test(navigat
     </section>
 
     <aside class="sidebar glass">
-      <h3>Playlist</h3>
-      <div class="field">
+      <h3 class="playlist-heading">Playlist</h3>
+      <div class="field playlist-field">
         <input type="url" id="playlistUrl" placeholder="Paste your M3U playlist link…" autocomplete="off">
         <button class="btn primary" id="loadUrlBtn" type="button">Load</button>
       </div>
@@ -354,8 +381,8 @@ if (/RaptorIPTVTV|Android TV|GoogleTV|SmartTV|SMART-TV|MiTV|CrKey/i.test(navigat
         <button class="btn" id="demoBtn" type="button">Demo channels</button>
         <button class="btn" id="allBtn" type="button">All channels (iptv-org)</button>
       </div>
-      <h3>TV Guide (EPG)</h3>
-      <div class="field">
+      <h3 class="epg-heading">TV Guide (EPG)</h3>
+      <div class="field epg-field">
         <input type="url" id="epgUrl" placeholder="XMLTV / EPG link (optional)…" autocomplete="off">
         <button class="btn" id="loadEpgBtn" type="button">Load</button>
       </div>
@@ -422,10 +449,19 @@ function isMalayalam(c){
   for(var i=0;i<MAL_NAMES.length;i++){ if(n.indexOf(MAL_NAMES[i])!==-1 || id.indexOf(MAL_NAMES[i])!==-1) return true; }
   return false;
 }
+function asianetRank(c){
+  var n=(c.name||'').toLowerCase();
+  if(n.indexOf('asianet hd')!==-1) return 0;
+  if(/^asianet\s*(\(|$)/.test(n)) return 1;
+  if(n.indexOf('asianet')!==-1 && !/(news|movies|plus|gold)/.test(n)) return 2;
+  if(n.indexOf('asianet')!==-1) return 3;
+  return 99;
+}
 function sortMalayalamFirst(){
   var mal=[], rest=[];
   channels.forEach(function(c){ (isMalayalam(c)?mal:rest).push(c); });
-  if(mal.length && mal.length<channels.length){ channels=mal.concat(rest); }
+  mal.sort(function(a,b){ return asianetRank(a)-asianetRank(b); });
+  if(mal.length){ channels=mal.concat(rest); }
 }
 
 /* ---------------- channel categories (in this order) ---------------- */
@@ -523,7 +559,7 @@ function filtered(){
     return true;
   });
 }
-var RENDER_STEP=isTV?60:100, renderedCount=0, currentItems=[];
+var RENDER_STEP=isTV?40:100, renderedCount=0, currentItems=[];
 function rowHTML(c){
   return '<button type="button" class="ch'+(current&&current.url===c.url?' active':'')+'" data-url="'+esc(c.url)+'">'
     +(c.logo?'<img loading="lazy" decoding="async" src="'+esc(c.logo)+'" alt="" onerror="this.style.display=\'none\'">':'<span class="ph">'+esc(c.name.charAt(0).toUpperCase())+'</span>')
@@ -615,18 +651,12 @@ function buildQuality(){
 var autoplayTries=0;
 
 function playDefaultChannel(){
-  var ch=null;
-  for(var i=0;i<channels.length;i++){
-    var n=(channels[i].name||'').toLowerCase();
-    if(n.indexOf('asianet hd')!==-1){ ch=channels[i]; break; }
-  }
-  if(!ch){
-    for(var j=0;j<channels.length;j++){
-      var m=(channels[j].name||'').toLowerCase();
-      if(m.indexOf('asianet')!==-1){ ch=channels[j]; break; }
-    }
-  }
-  if(ch) play(ch, true); else playRandom();
+  var ch=null, bestRank=99;
+  channels.forEach(function(c){
+    var rank=asianetRank(c);
+    if(rank<bestRank){ bestRank=rank; ch=c; }
+  });
+  if(ch && bestRank<99) play(ch, true); else playRandom();
 }
 
 function playRandom(){
@@ -834,6 +864,10 @@ function moveTvFocus(direction){
   if(best){
     best.focus({preventScroll:true});
     best.scrollIntoView({block:'nearest',inline:'nearest'});
+    if(best.classList.contains('ch')){
+      var rows=Array.prototype.slice.call(document.querySelectorAll('.ch'));
+      if(rows.indexOf(best)>=rows.length-10) appendBatch();
+    }
   }
 }
 function changeTvChannel(next){
