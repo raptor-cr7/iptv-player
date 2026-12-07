@@ -220,9 +220,66 @@
   .popup-card p{margin:0;color:var(--ink-2);font-size:15px;line-height:1.6}
   .popup-close{position:absolute;top:10px;right:12px;border:0;background:var(--surface-2);color:var(--ink);width:34px;height:34px;border-radius:50%;font-size:20px;line-height:1;cursor:pointer}
   .cast-note{font-size:12px;color:#9c9c9c}
+
+  /* Keyboard / Android TV remote focus */
+  :focus-visible{
+    outline:4px solid #00e676 !important;
+    outline-offset:3px !important;
+    box-shadow:0 0 0 7px rgba(0,230,118,.25) !important;
+  }
+  .ch:focus-visible{border-color:#00e676;background:rgba(0,200,83,.22)}
+  video:focus-visible{outline-offset:-4px !important}
+
+  /* Android TV layout and low-power rendering */
+  .tv-mode body{overflow-x:hidden}
+  .tv-mode .blob{animation:none;filter:blur(70px);opacity:.55}
+  .tv-mode .glass{
+    background:rgba(10,31,19,.94);
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
+  .tv-mode .wrap{max-width:none;padding:12px}
+  .tv-mode .topbar{position:static;padding:10px 14px;margin-bottom:12px}
+  .tv-mode .header-ig,
+  .tv-mode .site-footer,
+  .tv-mode #castBtn,
+  .tv-mode #pipBtn,
+  .tv-mode .note,
+  .tv-mode .recent{display:none !important}
+  .tv-mode .layout{grid-template-columns:minmax(0,1fr) 340px;gap:14px}
+  .tv-mode .sidebar{
+    position:sticky;
+    top:12px;
+    max-height:calc(100vh - 24px);
+    padding:14px;
+  }
+  .tv-mode .nowbar{padding:10px 12px}
+  .tv-mode .btn,
+  .tv-mode .chip,
+  .tv-mode .field input[type=url],
+  .tv-mode .field input[type=text],
+  .tv-mode input[type=search]{min-height:48px;font-size:15px}
+  .tv-mode .ch{min-height:58px;padding:9px 10px}
+  .tv-mode .ch .name{font-size:15px}
+  .tv-mode button:focus-visible,
+  .tv-mode .btn:focus-visible,
+  .tv-mode .ch:focus-visible{transform:scale(1.02)}
+  @media (max-width:820px){
+    .tv-mode .layout{grid-template-columns:minmax(0,1fr) 300px;gap:10px}
+    .tv-mode .wrap{padding:8px}
+    .tv-mode .sidebar{padding:10px;top:8px;max-height:calc(100vh - 16px)}
+    .tv-mode .logo small{display:none}
+    .tv-mode .logo .brand-text{font-size:23px}
+    .tv-mode .brand-mark{width:42px;height:42px}
+  }
 </style>
 </head>
 <body>
+<script>
+if (/RaptorIPTVTV|Android TV|GoogleTV|SmartTV|SMART-TV|MiTV|CrKey/i.test(navigator.userAgent) || /[?&]tv=1(?:&|$)/.test(location.search)) {
+  document.documentElement.classList.add('tv-mode');
+}
+</script>
 <div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
 <div class="wrap">
   <header class="topbar glass">
@@ -234,7 +291,7 @@
     <section class="stage">
       <div class="player glass">
         <div class="screen">
-          <video id="video" controls playsinline crossorigin="anonymous"></video>
+          <video id="video" controls playsinline crossorigin="anonymous" tabindex="0" aria-label="Video player"></video>
           <div class="hint" id="hint"><div class="big">▶</div><div>Load a playlist and pick a channel to start watching.</div></div>
         </div>
       </div>
@@ -285,6 +342,7 @@
 (function(){
 "use strict";
 var $=function(s){return document.querySelector(s)};
+var isTV=document.documentElement.classList.contains('tv-mode');
 var video=$('#video'), listEl=$('#channelList'), countEl=$('#count');
 var channels=[], current=null, hls=null, epg={}, activeGroup='All', query='';
 var favs=new Set(JSON.parse(localStorage.getItem('riptv_favs')||'[]'));
@@ -435,7 +493,7 @@ function filtered(){
     return true;
   });
 }
-var RENDER_STEP=100, renderedCount=0, currentItems=[];
+var RENDER_STEP=isTV?60:100, renderedCount=0, currentItems=[];
 function rowHTML(c){
   return '<button type="button" class="ch'+(current&&current.url===c.url?' active':'')+'" data-url="'+esc(c.url)+'">'
     +(c.logo?'<img loading="lazy" decoding="async" src="'+esc(c.logo)+'" alt="" onerror="this.style.display=\'none\'">':'<span class="ph">'+esc(c.name.charAt(0).toUpperCase())+'</span>')
@@ -555,7 +613,9 @@ function play(ch,auto){
   video.removeAttribute('src'); video.load();
   var url=ch.url;
   if(/\.m3u8($|\?)/i.test(url) && window.Hls && Hls.isSupported()){
-    hls=new Hls({maxBufferLength:30});
+    hls=new Hls(isTV
+      ? {maxBufferLength:20,maxMaxBufferLength:40,backBufferLength:30,capLevelToPlayerSize:true}
+      : {maxBufferLength:30});
     hls.loadSource(url); hls.attachMedia(video);
     hls.on(Hls.Events.MANIFEST_PARSED,function(){ buildQuality(); var p=video.play(); if(p&&p.catch){ p.catch(function(){ if(auto){ video.muted=true; video.play().catch(function(){}); toast('Playing '+ch.name+' — muted for autoplay; use the player controls for sound.'); } }); } });
     hls.on(Hls.Events.ERROR,function(ev,data){ if(data && data.fatal){ if(auto && autoplayTries<3){ autoplayTries++; playRandom(); return; } toast('This stream could not be played — the provider may be blocking browser playback or the link expired.'); } });
@@ -661,8 +721,81 @@ $('#pipBtn').addEventListener('click',function(){
   if(document.pictureInPictureElement){ document.exitPictureInPicture(); }
   else if(video.requestPictureInPicture){ video.requestPictureInPicture().catch(function(){ toast('Picture in picture is not available for this stream.'); }); }
 });
+function tvFocusables(){
+  return Array.prototype.slice.call(document.querySelectorAll(
+    'button:not([disabled]),input:not([disabled]),select:not([disabled]),a[href],video[tabindex]'
+  )).filter(function(el){
+    var r=el.getBoundingClientRect();
+    var s=getComputedStyle(el);
+    return r.width>0 && r.height>0 && s.display!=='none' && s.visibility!=='hidden';
+  });
+}
+function moveTvFocus(direction){
+  var els=tvFocusables();
+  if(!els.length) return;
+  var currentEl=document.activeElement;
+  if(els.indexOf(currentEl)===-1){
+    var first=document.querySelector('.ch.active')||document.querySelector('.ch')||els[0];
+    first.focus({preventScroll:true});
+    first.scrollIntoView({block:'nearest',inline:'nearest'});
+    return;
+  }
+  var cr=currentEl.getBoundingClientRect();
+  var cx=cr.left+cr.width/2, cy=cr.top+cr.height/2;
+  var best=null, bestScore=Infinity;
+  els.forEach(function(el){
+    if(el===currentEl) return;
+    var r=el.getBoundingClientRect();
+    var dx=(r.left+r.width/2)-cx;
+    var dy=(r.top+r.height/2)-cy;
+    var primary, secondary;
+    if(direction==='left'){ primary=-dx; secondary=Math.abs(dy); }
+    else if(direction==='right'){ primary=dx; secondary=Math.abs(dy); }
+    else if(direction==='up'){ primary=-dy; secondary=Math.abs(dx); }
+    else { primary=dy; secondary=Math.abs(dx); }
+    if(primary<=4) return;
+    var score=primary+secondary*2.5;
+    if(score<bestScore){ bestScore=score; best=el; }
+  });
+  if(best){
+    best.focus({preventScroll:true});
+    best.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+}
+function changeTvChannel(next){
+  var items=Array.prototype.slice.call(document.querySelectorAll('.ch'));
+  if(!items.length) return;
+  var index=items.findIndex(function(el){ return el.classList.contains('active'); });
+  if(index<0) index=0;
+  else index=(index+(next?1:-1)+items.length)%items.length;
+  items[index].focus({preventScroll:true});
+  items[index].scrollIntoView({block:'nearest',inline:'nearest'});
+  items[index].click();
+}
 document.addEventListener('keydown',function(e){
-  if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  var activeTag=document.activeElement ? document.activeElement.tagName : '';
+  var inField=/INPUT|TEXTAREA|SELECT/.test(activeTag);
+  if(isTV && /^Arrow(Left|Right|Up|Down)$/.test(e.key)){
+    if(inField && (e.key==='ArrowLeft' || e.key==='ArrowRight')) return;
+    e.preventDefault();
+    moveTvFocus(e.key.replace('Arrow','').toLowerCase());
+    return;
+  }
+  if(isTV && e.key==='ChannelUp'){ e.preventDefault(); changeTvChannel(true); return; }
+  if(isTV && e.key==='ChannelDown'){ e.preventDefault(); changeTvChannel(false); return; }
+  if(e.key==='MediaPlayPause'){
+    e.preventDefault();
+    video.paused?video.play():video.pause();
+    return;
+  }
+  if(e.key==='MediaPlay'){ e.preventDefault(); video.play(); return; }
+  if(e.key==='MediaPause'){ e.preventDefault(); video.pause(); return; }
+  if(inField) return;
+  if(document.activeElement===video && (e.key==='Enter' || e.key===' ')){
+    e.preventDefault();
+    video.paused?video.play():video.pause();
+    return;
+  }
   if(e.key===' '){ e.preventDefault(); video.paused?video.play():video.pause(); }
   if(e.key==='f'){ if(video.requestFullscreen) video.requestFullscreen(); }
   if(e.key==='m'){ video.muted=!video.muted; }
@@ -674,6 +807,26 @@ if(savedUrl){ $('#playlistUrl').value=savedUrl; loadPlaylistUrl(savedUrl); }
 else { $('#playlistUrl').value=DEFAULT_URL; loadPlaylistUrl(DEFAULT_URL,'iptv-org'); }
 var savedEpg=localStorage.getItem('riptv_epg_url');
 if(savedEpg){ $('#epgUrl').value=savedEpg; loadEpgUrl(savedEpg); }
+if(isTV){
+  var tvFocusTries=0;
+  var tvFocusTimer=setInterval(function(){
+    tvFocusTries++;
+    var popup=document.getElementById('loadPopup');
+    if(popup && !popup.classList.contains('hide')){
+      if(tvFocusTries>12) popup.classList.add('hide');
+      else return;
+    }
+    var active=document.activeElement;
+    var target=document.querySelector('.ch.active')||document.querySelector('.ch');
+    if(target && (!active || active===document.body)){
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'nearest',inline:'nearest'});
+      clearInterval(tvFocusTimer);
+    } else if(tvFocusTries>40){
+      clearInterval(tvFocusTimer);
+    }
+  },500);
+}
 
 /* ---------------- loading popup (5 seconds, closable) ---------------- */
 (function(){
