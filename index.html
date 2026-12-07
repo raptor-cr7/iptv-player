@@ -183,7 +183,7 @@
   .stage{display:flex;flex-direction:column;gap:16px;min-width:0}
   .player{padding:0;background:var(--stage);border-radius:22px;overflow:hidden;box-shadow:0 22px 55px rgba(0,0,0,.28), 0 0 0 1px rgba(255,255,255,.18), inset 0 1px 0 rgba(255,255,255,.18)}
   .screen{position:relative;border-radius:0;overflow:hidden;background:#000;aspect-ratio:16/9}
-  .screen video{width:100%;height:100%;display:block;background:#000}
+  .screen video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   .screen .hint{
     position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;
     color:#a3a3a3;font-size:15px;text-align:center;padding:20px;pointer-events:none;
@@ -254,6 +254,7 @@
     padding:14px;
   }
   .tv-mode .nowbar{padding:10px 12px}
+  .tv-mode #fullscreenBtn{min-width:150px;font-weight:800}
   .tv-mode .btn,
   .tv-mode .chip,
   .tv-mode .field input[type=url],
@@ -304,6 +305,7 @@ if (/RaptorIPTVTV|Android TV|GoogleTV|SmartTV|SMART-TV|MiTV|CrKey/i.test(navigat
         <select id="quality" title="Quality" style="display:none"></select>
         <button class="btn" id="castBtn" type="button" title="Cast to TV">📺 Cast</button>
         <button class="btn" id="pipBtn" type="button">Picture in picture</button>
+        <button class="btn" id="fullscreenBtn" type="button" title="Watch full screen">⛶ Full screen</button>
         <button class="btn favbtn" id="favBtn" type="button">☆ Favourite</button>
       </div>
       <div class="recent glass" id="recentBox" style="display:none">
@@ -721,6 +723,34 @@ $('#pipBtn').addEventListener('click',function(){
   if(document.pictureInPictureElement){ document.exitPictureInPicture(); }
   else if(video.requestPictureInPicture){ video.requestPictureInPicture().catch(function(){ toast('Picture in picture is not available for this stream.'); }); }
 });
+function toggleFullscreen(){
+  if(document.fullscreenElement || document.webkitFullscreenElement){
+    var exit=document.exitFullscreen || document.webkitExitFullscreen;
+    if(exit) exit.call(document);
+    return;
+  }
+  var request=video.requestFullscreen || video.webkitRequestFullscreen || video.webkitEnterFullscreen;
+  if(!request){
+    toast('Full screen is not available in this browser.');
+    return;
+  }
+  try{
+    var result=request.call(video);
+    if(result && result.catch){
+      result.catch(function(){ toast('Full screen could not be opened. Press OK on the Full screen button again.'); });
+    }
+  }catch(e){
+    toast('Full screen could not be opened. Press OK on the Full screen button again.');
+  }
+}
+$('#fullscreenBtn').addEventListener('click',toggleFullscreen);
+video.addEventListener('dblclick',toggleFullscreen);
+function updateFullscreenButton(){
+  var active=!!(document.fullscreenElement || document.webkitFullscreenElement);
+  $('#fullscreenBtn').textContent=active?'⛶ Exit full screen':'⛶ Full screen';
+}
+document.addEventListener('fullscreenchange',updateFullscreenButton);
+document.addEventListener('webkitfullscreenchange',updateFullscreenButton);
 function tvFocusables(){
   return Array.prototype.slice.call(document.querySelectorAll(
     'button:not([disabled]),input:not([disabled]),select:not([disabled]),a[href],video[tabindex]'
@@ -791,13 +821,19 @@ document.addEventListener('keydown',function(e){
   if(e.key==='MediaPlay'){ e.preventDefault(); video.play(); return; }
   if(e.key==='MediaPause'){ e.preventDefault(); video.pause(); return; }
   if(inField) return;
-  if(document.activeElement===video && (e.key==='Enter' || e.key===' ')){
+  if(document.activeElement===video && e.key==='Enter'){
+    e.preventDefault();
+    if(isTV) toggleFullscreen();
+    else video.paused?video.play():video.pause();
+    return;
+  }
+  if(document.activeElement===video && e.key===' '){
     e.preventDefault();
     video.paused?video.play():video.pause();
     return;
   }
   if(e.key===' '){ e.preventDefault(); video.paused?video.play():video.pause(); }
-  if(e.key==='f'){ if(video.requestFullscreen) video.requestFullscreen(); }
+  if(e.key==='f'){ toggleFullscreen(); }
   if(e.key==='m'){ video.muted=!video.muted; }
 });
 
