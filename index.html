@@ -231,7 +231,7 @@
   video:focus-visible{outline-offset:-4px !important}
 
   /* Android TV layout and low-power rendering */
-  .tv-mode body{overflow-x:hidden}
+  .tv-mode body{overflow-x:hidden;zoom:1 !important}
   .tv-mode .blob{animation:none;filter:blur(70px);opacity:.55}
   .tv-mode .glass{
     background:rgba(10,31,19,.94);
@@ -255,6 +255,34 @@
   }
   .tv-mode .nowbar{padding:10px 12px}
   .tv-mode #fullscreenBtn{min-width:150px;font-weight:800}
+
+  /* In-page fullscreen fallback for Android TV WebView */
+  .css-fullscreen body{overflow:hidden !important}
+  .css-fullscreen .topbar,
+  .css-fullscreen .header-ig,
+  .css-fullscreen .sidebar,
+  .css-fullscreen .site-footer,
+  .css-fullscreen .recent,
+  .css-fullscreen .note{display:none !important}
+  .css-fullscreen .wrap{max-width:none;padding:0}
+  .css-fullscreen .layout{display:block}
+  .css-fullscreen .stage{
+    position:fixed;
+    inset:0;
+    z-index:1000;
+    height:100vh;
+    gap:0;
+    background:#000;
+  }
+  .css-fullscreen .player{
+    flex:1;
+    min-height:0;
+    display:flex;
+    border-radius:0;
+    box-shadow:none;
+  }
+  .css-fullscreen .screen{flex:1;min-height:0;aspect-ratio:auto}
+  .css-fullscreen .nowbar{flex:none}
   .tv-mode .btn,
   .tv-mode .chip,
   .tv-mode .field input[type=url],
@@ -723,7 +751,16 @@ $('#pipBtn').addEventListener('click',function(){
   if(document.pictureInPictureElement){ document.exitPictureInPicture(); }
   else if(video.requestPictureInPicture){ video.requestPictureInPicture().catch(function(){ toast('Picture in picture is not available for this stream.'); }); }
 });
+function setCssFullscreen(active){
+  document.documentElement.classList.toggle('css-fullscreen',active);
+  updateFullscreenButton();
+  if(active) $('#fullscreenBtn').focus({preventScroll:true});
+}
 function toggleFullscreen(){
+  if(document.documentElement.classList.contains('css-fullscreen')){
+    setCssFullscreen(false);
+    return;
+  }
   if(document.fullscreenElement || document.webkitFullscreenElement){
     var exit=document.exitFullscreen || document.webkitExitFullscreen;
     if(exit) exit.call(document);
@@ -731,22 +768,29 @@ function toggleFullscreen(){
   }
   var request=video.requestFullscreen || video.webkitRequestFullscreen || video.webkitEnterFullscreen;
   if(!request){
-    toast('Full screen is not available in this browser.');
+    setCssFullscreen(true);
     return;
   }
   try{
     var result=request.call(video);
     if(result && result.catch){
-      result.catch(function(){ toast('Full screen could not be opened. Press OK on the Full screen button again.'); });
+      result.catch(function(){ setCssFullscreen(true); });
+    }else{
+      setTimeout(function(){
+        if(!(document.fullscreenElement || document.webkitFullscreenElement)){
+          setCssFullscreen(true);
+        }
+      },700);
     }
   }catch(e){
-    toast('Full screen could not be opened. Press OK on the Full screen button again.');
+    setCssFullscreen(true);
   }
 }
 $('#fullscreenBtn').addEventListener('click',toggleFullscreen);
 video.addEventListener('dblclick',toggleFullscreen);
 function updateFullscreenButton(){
-  var active=!!(document.fullscreenElement || document.webkitFullscreenElement);
+  var active=!!(document.fullscreenElement || document.webkitFullscreenElement ||
+    document.documentElement.classList.contains('css-fullscreen'));
   $('#fullscreenBtn').textContent=active?'⛶ Exit full screen':'⛶ Full screen';
 }
 document.addEventListener('fullscreenchange',updateFullscreenButton);
@@ -805,6 +849,11 @@ function changeTvChannel(next){
 document.addEventListener('keydown',function(e){
   var activeTag=document.activeElement ? document.activeElement.tagName : '';
   var inField=/INPUT|TEXTAREA|SELECT/.test(activeTag);
+  if(e.key==='Escape' && document.documentElement.classList.contains('css-fullscreen')){
+    e.preventDefault();
+    setCssFullscreen(false);
+    return;
+  }
   if(isTV && /^Arrow(Left|Right|Up|Down)$/.test(e.key)){
     if(inField && (e.key==='ArrowLeft' || e.key==='ArrowRight')) return;
     e.preventDefault();
